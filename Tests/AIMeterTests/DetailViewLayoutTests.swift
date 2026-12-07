@@ -73,4 +73,16 @@ final class DetailViewLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(headerLeftEdges[0] - headerLeftEdges[1]), 3,
                                  "Claude Code and Codex headings should share a left edge")
     }
+
+    @MainActor
+    func testStackedMenuBarFitsThreeEntriesInSingleCompactColumn() throws {
+        let cache = StackedImageCache()
+        let twoImage = try XCTUnwrap(cache.image(items: ["Claude 12/45%", "Codex -/0%"]))
+        let threeImage = try XCTUnwrap(cache.image(items: ["Claude 12/45%", "Codex -/0%", "Gemini 6%"]))
+
+        XCTAssertLessThanOrEqual(threeImage.size.height, 25,
+                                 "Three stacked rows should fit inside standard menu bar height")
+        XCTAssertLessThanOrEqual(threeImage.size.width, twoImage.size.width + 10,
+                                 "Three stacked rows should stay in one column instead of expanding horizontally")
+    }
 }

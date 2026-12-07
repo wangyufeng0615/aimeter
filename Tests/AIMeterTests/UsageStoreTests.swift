@@ -548,11 +548,103 @@ final class UsageStoreTests: XCTestCase {
         )
 
         store.refreshSynchronouslyForTesting()
-        XCTAssertEqual(store.claudeMenuText, "Claude 84%")
+        XCTAssertEqual(store.claudeMenuText, "Claude 84/19%")
         snapshot = (nil, .waitingForSessionData)
         store.refreshSynchronouslyForTesting()
         XCTAssertNil(store.claudeRate)
         XCTAssertEqual(store.claudeMenuText, "Claude —")
+    }
+
+    @MainActor
+    func testMenuTextFormatsFiveHourOnlyWindow() {
+        let now = Date(timeIntervalSince1970: 1_783_900_100)
+        let fiveHourOnly = RateLimit(
+            fiveHourPct: 12,
+            sevenDayPct: nil,
+            fiveHourResetsAt: now.addingTimeInterval(3600),
+            sevenDayResetsAt: nil,
+            updatedAt: now
+        )
+        let store = makeStore(
+            projectsDir: tempDir,
+            now: now,
+            claudeRate: fiveHourOnly
+        )
+
+        store.refreshSynchronouslyForTesting()
+
+        XCTAssertEqual(store.claudeMenuText, "Claude 12/-%")
+    }
+
+    @MainActor
+    func testMenuBarHidesServicesWithNoRecentUsageOrPositiveQuota() throws {
+        let now = Date(timeIntervalSince1970: 1_783_900_100)
+        let defaults = UserDefaults.standard
+        let keys = [AppPaths.Keys.claudeRoot, AppPaths.Keys.codexRoot, AppPaths.Keys.geminiRoot]
+        let previous = Dictionary(uniqueKeysWithValues: keys.map { ($0, defaults.object(forKey: $0)) })
+        let claudeRoot = tempDir.appendingPathComponent("claude", isDirectory: true)
+        let codexRoot = tempDir.appendingPathComponent("codex", isDirectory: true)
+        let geminiRoot = tempDir.appendingPathComponent("gemini", isDirectory: true)
+        let agyRoot = geminiRoot.appendingPathComponent("antigravity", isDirectory: true)
+        for dir in [claudeRoot, codexRoot, agyRoot] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        defaults.set(claudeRoot.path, forKey: AppPaths.Keys.claudeRoot)
+        defaults.set(codexRoot.path, forKey: AppPaths.Keys.codexRoot)
+        defaults.set(geminiRoot.path, forKey: AppPaths.Keys.geminiRoot)
+        defer {
+            for (key, value) in previous {
+                if let value { defaults.set(value, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
+        }
+
+        // All three installed, Codex has 0% 7D quota, Gemini has 0% quota, zero 7d tokens -> all hidden.
+        let zeroCodexRate = RateLimit(fiveHourPct: nil, sevenDayPct: 0,
+                                      fiveHourResetsAt: nil, sevenDayResetsAt: now.addingTimeInterval(86400),
+                                      updatedAt: now)
+        let zeroGeminiQuota = AntigravityQuota(
+            pools: [QuotaPool(name: "Gemini", usedPct: 0, resetsAt: nil)],
+            updatedAt: now
+        )
+        let idleStore = UsageStore(
+            projectsDir: tempDir, autoload: false, autoRefresh: false, now: { now },
+            claudeRateSnapshotReader: { (nil, .waitingForSessionData) },
+            codexRateReader: { zeroCodexRate },
+            codexEntriesReader: { _ in [] },
+            geminiEntriesReader: { _ in [] },
+            antigravityQuotaReader: { zeroGeminiQuota },
+            pricingLoader: { _ in }
+        )
+        idleStore.refreshSynchronouslyForTesting()
+        XCTAssertFalse(idleStore.showClaude)
+        XCTAssertFalse(idleStore.showCodex)
+        XCTAssertFalse(idleStore.showGemini)
+        XCTAssertEqual(idleStore.menuBarItems, ["—"])
+
+        // Codex with 0% quota stays hidden; Claude with positive quota and Gemini with recent tokens appear.
+        let activeClaudeRate = RateLimit(fiveHourPct: 12, sevenDayPct: 45,
+                                         fiveHourResetsAt: nil, sevenDayResetsAt: nil,
+                                         updatedAt: now)
+        let geminiEntry = UsageEntry(
+            id: "gm-1", timestamp: now.addingTimeInterval(-600), model: "gemini-4-neon",
+            inputTokens: 100, outputTokens: 20, cacheCreationTokens: 0, cacheCreation1hTokens: 0,
+            cacheReadTokens: 0, speed: nil, inferenceGeo: nil, costUSD: nil
+        )
+        let activeStore = UsageStore(
+            projectsDir: tempDir, autoload: false, autoRefresh: false, now: { now },
+            claudeRateSnapshotReader: { (activeClaudeRate, .available) },
+            codexRateReader: { zeroCodexRate },
+            codexEntriesReader: { _ in [] },
+            geminiEntriesReader: { _ in [geminiEntry] },
+            antigravityQuotaReader: { zeroGeminiQuota },
+            pricingLoader: { _ in }
+        )
+        activeStore.refreshSynchronouslyForTesting()
+        XCTAssertTrue(activeStore.showClaude)
+        XCTAssertFalse(activeStore.showCodex)
+        XCTAssertTrue(activeStore.showGemini)
+        XCTAssertEqual(activeStore.menuBarItems, ["Claude 12/45%", "Gemini 0%"])
     }
 
     @MainActor
@@ -574,7 +666,7 @@ final class UsageStoreTests: XCTestCase {
         store.refreshSynchronouslyForTesting()
 
         XCTAssertEqual(store.codexRate?.isWeeklyOnly, true)
-        XCTAssertEqual(store.codexMenuText, "Codex 44%")
+        XCTAssertEqual(store.codexMenuText, "Codex -/44%")
     }
 
     @MainActor

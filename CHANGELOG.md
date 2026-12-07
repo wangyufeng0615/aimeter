@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.16] - 2026-12-07
+
+### Changed
+- Stack three active menu bar entries in a single compact column instead of placing Gemini beside the stack, with left-aligned names and right-aligned percentages.
+- Show both 5H and 7D quotas in the menu bar for Claude and Codex (`5H/7D%`, using `-` when only one window is active).
+- Hide services with no token usage in the last 7 days and no positive active quota from both the menu bar and the popover quota section (falling back to installed cards when all services are idle).
+
 ## [0.3.15] - 2026-11-26
 
 ### Added

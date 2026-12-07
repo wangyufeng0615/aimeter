@@ -67,15 +67,28 @@ final class StackedImageCache: ObservableObject {
         return rendered
     }
 
-    /// Two rows fit the menu bar height; a third entry sits beside them.
+    /// Stacks all active entries in a single compact column so 3 items don't
+    /// sprawl horizontally across the menu bar.
     private func render(items: [String]) -> NSImage? {
-        let view = HStack(alignment: .center, spacing: 6) {
-            VStack(alignment: .trailing, spacing: 0) {
-                ForEach(Array(items.prefix(2).enumerated()), id: \.offset) { Text($0.element) }
+        let isCompact = items.count >= 3
+        let fontSize: CGFloat = isCompact ? 7.5 : 10
+        let fontWeight: Font.Weight = isCompact ? .semibold : .medium
+        let rowSpacing: CGFloat = isCompact ? -1.5 : 0
+        let pairs = items.map(Self.splitLabelAndValue)
+
+        let view = HStack(alignment: .center, spacing: 3) {
+            VStack(alignment: .leading, spacing: rowSpacing) {
+                ForEach(Array(pairs.enumerated()), id: \.offset) { Text($0.element.0) }
             }
-            ForEach(Array(items.dropFirst(2).enumerated()), id: \.offset) { Text($0.element) }
+            if pairs.contains(where: { !$0.1.isEmpty }) {
+                VStack(alignment: .trailing, spacing: rowSpacing) {
+                    ForEach(Array(pairs.enumerated()), id: \.offset) {
+                        Text($0.element.1.isEmpty ? " " : $0.element.1)
+                    }
+                }
+            }
         }
-        .font(.system(size: 10, weight: .medium, design: .rounded))
+        .font(.system(size: fontSize, weight: fontWeight, design: .rounded))
         .monospacedDigit()
         .foregroundColor(.black)
 
@@ -84,6 +97,11 @@ final class StackedImageCache: ObservableObject {
         guard let image = renderer.nsImage else { return nil }
         image.isTemplate = true
         return image
+    }
+
+    private static func splitLabelAndValue(_ item: String) -> (String, String) {
+        guard let idx = item.lastIndex(of: " ") else { return (item, "") }
+        return (String(item[..<idx]), String(item[item.index(after: idx)...]))
     }
 }
 

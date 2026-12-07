@@ -102,8 +102,13 @@ struct DetailView: View {
     // MARK: - Rate limits
 
     private var rateSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if UsageStore.claudeInstalled {
+        let hasAnyActive = store.showClaude || store.showCodex || store.showGemini
+        let showClaudeCard = hasAnyActive ? store.showClaude : UsageStore.claudeInstalled
+        let showCodexCard = hasAnyActive ? store.showCodex : UsageStore.codexInstalled
+        let showGeminiCard = hasAnyActive ? store.showGemini : UsageStore.antigravityInstalled
+
+        return VStack(alignment: .leading, spacing: 4) {
+            if showClaudeCard {
                 rateCard(
                     name: "Claude",
                     rate: store.claudeRate,
@@ -111,10 +116,10 @@ struct DetailView: View {
                     showSnapshotTime: true
                 )
             }
-            if UsageStore.codexInstalled {
+            if showCodexCard {
                 rateCard(name: "Codex", rate: store.codexRate, emptyMessage: S.codexRateWaiting)
             }
-            if UsageStore.antigravityInstalled {
+            if showGeminiCard {
                 quotaCard(name: "Antigravity", quota: store.antigravityQuota)
             }
         }

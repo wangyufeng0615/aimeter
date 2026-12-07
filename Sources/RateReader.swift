@@ -12,6 +12,7 @@ struct RateLimit: Equatable {
     /// it, the weekly window becomes the only meaningful headline value.
     var headlinePct: Double? { fiveHourPct ?? sevenDayPct }
     var isWeeklyOnly: Bool { fiveHourPct == nil && sevenDayPct != nil }
+    var hasPositiveUsage: Bool { (fiveHourPct ?? 0) > 0 || (sevenDayPct ?? 0) > 0 }
 }
 
 enum ClaudeRateStatus: Equatable {

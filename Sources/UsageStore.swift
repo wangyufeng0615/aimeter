@@ -242,24 +242,42 @@ final class UsageStore: ObservableObject {
 
     // MARK: - Menu bar
 
+    private static func dualWindowMenuText(name: String, rate: RateLimit?) -> String {
+        guard let rate, rate.fiveHourPct != nil || rate.sevenDayPct != nil else {
+            return "\(name) —"
+        }
+        let five = rate.fiveHourPct.map { "\(Int($0))" } ?? "-"
+        let seven = rate.sevenDayPct.map { "\(Int($0))" } ?? "-"
+        return "\(name) \(five)/\(seven)%"
+    }
+
     var claudeMenuText: String {
-        claudeRate?.headlinePct.map { "Claude \(Int($0))%" } ?? "Claude —"
+        Self.dualWindowMenuText(name: "Claude", rate: claudeRate)
     }
     var codexMenuText: String {
-        codexRate?.headlinePct.map { "Codex \(Int($0))%" } ?? "Codex —"
+        Self.dualWindowMenuText(name: "Codex", rate: codexRate)
     }
     var geminiMenuText: String {
         geminiQuotaPct.map { "Gemini \(Int($0))%" } ?? "Gemini —"
     }
-    var showCodex: Bool { Self.codexInstalled && (codexRate != nil || !cxEntries.isEmpty) }
-    var showGemini: Bool { Self.antigravityInstalled && antigravityQuota != nil }
 
-    /// Menu bar entries in display order. One entry renders as plain text;
-    /// two stack vertically; a third sits to the right of the stack.
+    var showClaude: Bool {
+        Self.claudeInstalled && (ccEntries.contains { $0.totalTokens > 0 } || claudeRate?.hasPositiveUsage == true)
+    }
+    var showCodex: Bool {
+        Self.codexInstalled && (cxEntries.contains { $0.totalTokens > 0 } || codexRate?.hasPositiveUsage == true)
+    }
+    var showGemini: Bool {
+        Self.antigravityInstalled && (gmEntries.contains { $0.totalTokens > 0 } || (geminiQuotaPct ?? 0) > 0)
+    }
+
+    /// Menu bar entries in display order. Inactive services (no 7-day token
+    /// usage and no positive quota) are hidden; falls back to a placeholder
+    /// when all services are inactive.
     var menuBarItems: [String] {
         var items: [String] = []
-        if Self.claudeInstalled { items.append(claudeMenuText) }
-        if showCodex || (items.isEmpty && Self.codexInstalled) { items.append(codexMenuText) }
+        if showClaude { items.append(claudeMenuText) }
+        if showCodex { items.append(codexMenuText) }
         if showGemini { items.append(geminiMenuText) }
         return items.isEmpty ? ["—"] : items
     }
